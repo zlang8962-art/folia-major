@@ -948,8 +948,8 @@ describe('command palette registry', () => {
     });
 
     it('toggles the desktop-local lyrics API', async () => {
-        const getLyricApiStatus = vi.fn().mockResolvedValue({ enabled: false, running: false });
-        const setLyricApiEnabled = vi.fn().mockResolvedValue({ enabled: true, running: true });
+        const getLyricApiStatus = vi.fn().mockResolvedValue({ enabled: false, running: false, token: null });
+        const setLyricApiEnabled = vi.fn().mockResolvedValue({ enabled: true, running: true, token: 'test-token' });
         vi.stubGlobal('window', { electron: { getLyricApiStatus, setLyricApiEnabled } });
 
         try {

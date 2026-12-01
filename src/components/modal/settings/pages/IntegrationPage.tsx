@@ -122,6 +122,9 @@ const IntegrationPage: React.FC = () => {
                                     ? <CopyValue value={lyricApiStatus.url} />
                                     : <Value>{`http://127.0.0.1:${lyricApiStatus.port}/v1/lyric`}</Value>}
                             </Row>
+                            <Row sub label={t('options.lyricApiToken')}>
+                                <CopyValue value={lyricApiStatus.token ?? ''} />
+                            </Row>
                         </Reveal>
                         <Reveal when={lyricApiStatus.enabled && Boolean(lyricApiStatus.error)}>
                             <Row sub label={<Status tone="error">{lyricApiStatus.error}</Status>} />

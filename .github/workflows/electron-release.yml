@@ -32,7 +32,7 @@ jobs:
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 1
 
@@ -87,15 +87,38 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${target}\ntag=v${target}\nversion_valid=true\nshould_build=true\n`);
           NODE
 
+  security-checks:
+    name: Static security checks before release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+
+      - name: Block critical production dependency advisories
+        run: npm audit --package-lock-only --omit=dev --audit-level=critical
+
+      - name: Check project security and IPC contracts
+        run: node dev/dedicatus/cli.mjs
+
   prepare-release:
     name: Prepare Realeco draft
-    needs: validate-release
+    needs: [validate-release, security-checks]
     if: needs.validate-release.outputs.should_build == 'true' && github.event.inputs.publish_aur_only != 'true'
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Clean up orphaned release tag
         env:
@@ -109,7 +132,7 @@ jobs:
 
   build:
     name: Build Realeco on ${{ matrix.os }}
-    needs: [validate-release, prepare-release]
+    needs: [validate-release, prepare-release, security-checks]
     if: needs.validate-release.outputs.should_build == 'true' && github.event.inputs.publish_aur_only != 'true'
     runs-on: ${{ matrix.os }}
     strategy:
@@ -119,10 +142,10 @@ jobs:
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Install Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
@@ -132,19 +155,19 @@ jobs:
 
       - name: Install Rust toolchain
         if: runner.os == 'Linux' || runner.os == 'Windows'
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
 
       - name: Cache Cargo build
         if: runner.os == 'Linux'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: .windowtolayer-src
 
       - name: Cache wallpaper-helper Cargo build
         if: runner.os == 'Windows'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: packaging/windows/wallpaper-helper
 
@@ -203,7 +226,7 @@ jobs:
       # (build/buildMnnRuntime.mjs; cmake and the platform's C++ compiler are on every hosted image).
       # Cached because MNN is minutes of compile; the key covers everything the build reads.
       - name: Cache MNN runtime build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             build/.mnn-src
@@ -221,7 +244,7 @@ jobs:
         run: npx electron-builder --publish never --config.publish.channel=latest
 
       - name: Upload packaged artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: realeco-${{ matrix.os }}
           path: |
@@ -240,13 +263,13 @@ jobs:
 
   publish-release:
     name: Publish Realeco draft
-    needs: [validate-release, build]
+    needs: [validate-release, build, security-checks]
     if: needs.validate-release.outputs.should_build == 'true' && github.event.inputs.publish_aur_only != 'true'
     runs-on: ubuntu-latest
 
     steps:
       - name: Download packaged artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           path: realeco-artifacts
 
@@ -267,13 +290,13 @@ jobs:
 
   publish-aur:
     name: Publish AUR package
-    needs: validate-release
+    needs: [validate-release, security-checks]
     if: needs.validate-release.outputs.version_valid == 'true'
     runs-on: ubuntu-latest
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Check AUR secrets
         id: aur-secrets

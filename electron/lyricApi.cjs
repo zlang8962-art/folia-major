@@ -1,4 +1,5 @@
 const http = require('http');
+const crypto = require('crypto');
 
 // electron/lyricApi.cjs
 // Serves a sanitized snapshot of the current lyrics to trusted local clients.
@@ -98,6 +99,10 @@ function createLyricApi({
   let server = null;
   let currentLyrics = null;
   let lastError = null;
+  // A per-process token prevents another local process or a cross-origin page from
+  // reading the current lyrics without the value shown in Settings.
+  const token = crypto.randomBytes(32).toString('base64url');
+  const allowedOrigin = `http://127.0.0.1:${port}`;
 
   const isEnabled = () => readStoredBoolean(store, enabledSettingKey);
   const buildStatus = () => ({
@@ -105,6 +110,7 @@ function createLyricApi({
     running: Boolean(server?.listening),
     port,
     url: isEnabled() ? `http://127.0.0.1:${port}/v1/lyric` : null,
+    token: isEnabled() ? token : null,
     error: lastError,
   });
   const broadcastStatus = () => {
@@ -113,24 +119,42 @@ function createLyricApi({
       mainWindow.webContents.send('lyric-api-status-changed', buildStatus());
     }
   };
-  const sendJson = (res, statusCode, payload) => {
+  const sendJson = (res, statusCode, payload, extraHeaders = {}) => {
     const body = JSON.stringify(payload);
     res.writeHead(statusCode, {
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': allowedOrigin,
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
       'Cache-Control': 'no-store',
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Length': Buffer.byteLength(body),
       'X-Content-Type-Options': 'nosniff',
+      'Vary': 'Origin',
+      ...extraHeaders,
     });
     res.end(body);
+  };
+  const requestToken = (req) => {
+    const authorization = req.headers.authorization;
+    if (typeof authorization !== 'string') return null;
+    const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
+    return match ? match[1] : null;
+  };
+  const tokenMatches = (candidate) => {
+    if (typeof candidate !== 'string' || !candidate) return false;
+    const given = Buffer.from(candidate);
+    const expected = Buffer.from(token);
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
   };
   const handleRequest = (req, res) => {
     const requestUrl = new URL(req.url || '/', `http://127.0.0.1:${port}`);
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Origin': allowedOrigin,
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
         'Access-Control-Allow-Methods': 'GET, OPTIONS',
         'Cache-Control': 'no-store',
+        'Vary': 'Origin',
       });
       res.end();
       return;
@@ -140,8 +164,13 @@ function createLyricApi({
       return;
     }
     if (req.method !== 'GET') {
-      res.setHeader('Allow', 'GET, OPTIONS');
-      sendJson(res, 405, { error: 'Method not allowed.' });
+      sendJson(res, 405, { error: 'Method not allowed.' }, { Allow: 'GET, OPTIONS' });
+      return;
+    }
+    if (!tokenMatches(requestToken(req))) {
+      sendJson(res, 401, { error: 'Unauthorized.' }, {
+        'WWW-Authenticate': 'Bearer realm="Folia Lyric API"',
+      });
       return;
     }
     sendJson(res, 200, currentLyrics);

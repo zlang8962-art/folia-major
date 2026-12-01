@@ -32,13 +32,13 @@ jobs:
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # PR 上检出的是合并提交：多取一层，Dedicatus 才能拿第一个父提交（目标分支）比基线和 @note。
           fetch-depth: 2
 
       - name: Install Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
 
@@ -55,7 +55,7 @@ jobs:
       # 多下一份，所以上面没有开。
       - name: Restore node_modules
         id: node-modules
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: node_modules
           key: node-modules-ubuntu-latest-node24-${{ hashFiles('package-lock.json') }}
@@ -79,19 +79,19 @@ jobs:
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 2
 
       - name: Install Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
 
       # 类型感知的规则要读项目依赖的类型，所以照样要项目的 node_modules（与单测任务同一个缓存键）。
       - name: Restore node_modules
         id: node-modules
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: node_modules
           key: node-modules-ubuntu-latest-node24-${{ hashFiles('package-lock.json') }}
@@ -103,7 +103,7 @@ jobs:
       # ESLint 装在隔离环境里（钉 TypeScript 6.0，项目的 TypeScript 7 没有 typescript-eslint 要的编译器 API）。
       - name: Restore lint runtime
         id: lint-runtime
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: dev/dedicatus/lint/node_modules
           key: dedicatus-lint-ubuntu-latest-node24-${{ hashFiles('dev/dedicatus/lint/package-lock.json') }}
@@ -129,16 +129,16 @@ jobs:
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Install Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
 
       - name: Restore sync-server node_modules
         id: sync-server-node-modules
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: sync-server/node_modules
           key: sync-server-node-modules-ubuntu-latest-node24-${{ hashFiles('sync-server/package-lock.json') }}

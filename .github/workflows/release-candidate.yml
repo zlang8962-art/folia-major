@@ -40,7 +40,7 @@ jobs:
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Determine pre-release version
         id: meta
@@ -104,10 +104,10 @@ jobs:
 
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Install Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
@@ -163,19 +163,19 @@ jobs:
 
       - name: Install Rust toolchain
         if: runner.os == 'Linux' || runner.os == 'Windows'
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: stable
 
       - name: Cache Cargo build
         if: runner.os == 'Linux'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: .windowtolayer-src
 
       - name: Cache wallpaper-helper Cargo build
         if: runner.os == 'Windows'
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: packaging/windows/wallpaper-helper
 
@@ -198,7 +198,7 @@ jobs:
       # (build/buildMnnRuntime.mjs; cmake and the platform's C++ compiler are on every hosted image).
       # Cached because MNN is minutes of compile; the key covers everything the build reads.
       - name: Cache MNN runtime build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             build/.mnn-src
@@ -216,7 +216,7 @@ jobs:
         run: npx electron-builder --publish never
 
       - name: Upload packaged artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: pre-release-${{ matrix.os }}
           path: |
@@ -239,7 +239,7 @@ jobs:
 
     steps:
       - name: Download packaged artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           path: pre-release-artifacts
 

@@ -6,5 +6,6 @@ export interface LyricApiStatus {
     running: boolean;
     port: number;
     url: string | null;
+    token: string | null;
     error: string | null;
 }

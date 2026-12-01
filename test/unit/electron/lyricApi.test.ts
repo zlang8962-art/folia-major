@@ -3,13 +3,18 @@ import http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 
 // test/unit/electron/lyricApi.test.ts
-// Verifies the public lyric shape and unauthenticated loopback HTTP contract.
+// Verifies the public lyric shape and the token-protected loopback HTTP contract.
 
 const { createLyricApi, sanitizeLyricData } = require('../../../electron/lyricApi.cjs') as {
     createLyricApi: (options: Record<string, unknown>) => {
-        buildStatus: () => { running: boolean };
+        buildStatus: () => { running: boolean; token: string | null };
         publishLyricData: (lyrics: unknown, offset?: number, clipStartMs?: number) => boolean;
-        setEnabled: (enabled: boolean) => Promise<{ enabled: boolean; running: boolean; url: string | null }>;
+        setEnabled: (enabled: boolean) => Promise<{
+            enabled: boolean;
+            running: boolean;
+            url: string | null;
+            token: string | null;
+        }>;
         stop: () => Promise<unknown>;
     };
     sanitizeLyricData: (lyrics: unknown, offset?: number, clipStartMs?: number) => unknown;
@@ -42,13 +47,27 @@ const createStore = () => {
     };
 };
 
-const getJson = (url: string) => new Promise<{ body: unknown; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
-    http.get(url, response => {
+const getJson = (
+    url: string,
+    options: { token?: string | null; method?: string } = {},
+) => new Promise<{
+    body: unknown;
+    headers: http.IncomingHttpHeaders;
+    statusCode: number;
+}>((resolve, reject) => {
+    const headers = options.token ? { Authorization: `Bearer ${options.token}` } : undefined;
+    const request = http.request(url, { method: options.method ?? 'GET', headers }, response => {
         let body = '';
         response.setEncoding('utf8');
         response.on('data', chunk => { body += chunk; });
-        response.on('end', () => resolve({ body: JSON.parse(body), headers: response.headers }));
-    }).on('error', reject);
+        response.on('end', () => resolve({
+            body: JSON.parse(body),
+            headers: response.headers,
+            statusCode: response.statusCode ?? 0,
+        }));
+    });
+    request.on('error', reject);
+    request.end();
 });
 
 describe('desktop lyric API', () => {
@@ -83,7 +102,7 @@ describe('desktop lyric API', () => {
         });
     });
 
-    it('serves the latest snapshot without authentication and returns null before publication', async () => {
+    it('requires a Bearer token and serves the latest snapshot only to authorized clients', async () => {
         const port = await getFreePort();
         const api = createLyricApi({
             store: createStore(),
@@ -95,13 +114,21 @@ describe('desktop lyric API', () => {
 
         const status = await api.setEnabled(true);
         expect(status).toMatchObject({ enabled: true, running: true });
-        expect((await getJson(`${status.url}`)).body).toBeNull();
+        expect(status.token).toBeTruthy();
+        if (!status.url || !status.token) throw new Error('Lyric API did not return an endpoint and token.');
+
+        const unauthenticated = await getJson(status.url);
+        expect(unauthenticated.statusCode).toBe(401);
+        expect(unauthenticated.headers['www-authenticate']).toContain('Bearer');
+        expect(await getJson(status.url, { token: 'invalid' })).toMatchObject({ statusCode: 401 });
+
+        expect((await getJson(status.url, { token: status.token })).body).toBeNull();
 
         api.publishLyricData({
             lines: [{ fullText: 'Line', startTime: 0, endTime: 1, words: [] }],
         }, -250);
-        const response = await getJson(`${status.url}`);
-        expect(response.headers['access-control-allow-origin']).toBe('*');
+        const response = await getJson(status.url, { token: status.token });
+        expect(response.headers['access-control-allow-origin']).toBe(`http://127.0.0.1:${port}`);
         expect(response.body).toEqual({
             offset: -250,
             clipStartMs: 0,
@@ -120,14 +147,15 @@ describe('desktop lyric API', () => {
         });
         activeApis.push(api);
         const status = await api.setEnabled(true);
+        if (!status.url || !status.token) throw new Error('Lyric API did not return an endpoint and token.');
         const lyrics = { lines: [{ fullText: 'Line', startTime: 70.5, endTime: 74.8, words: [] }] };
 
         api.publishLyricData(lyrics, -250, 64319);
-        expect((await getJson(`${status.url}`)).body).toMatchObject({ offset: -250, clipStartMs: 64319 });
+        expect((await getJson(status.url, { token: status.token })).body).toMatchObject({ offset: -250, clipStartMs: 64319 });
 
         // The same lyrics moved on to the whole song: published again with no clip start.
         api.publishLyricData(lyrics, -250, 0);
-        expect((await getJson(`${status.url}`)).body).toMatchObject({ offset: -250, clipStartMs: 0 });
+        expect((await getJson(status.url, { token: status.token })).body).toMatchObject({ offset: -250, clipStartMs: 0 });
     });
 
     it('publishes 0 for a clip start that is missing, negative or not a number', () => {
