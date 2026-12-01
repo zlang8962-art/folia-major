@@ -2,7 +2,7 @@
 
 <!-- docs/lyric-api.md -->
 
-歌词接口是 Folia Electron 桌面端提供的本机只读 HTTP API。外部程序可以通过它获取 Folia 当前加载的歌词数据，无需鉴权。
+歌词接口是 Folia Electron 桌面端提供的本机只读 HTTP API。外部程序获取 Folia 当前加载的歌词数据时，必须携带本次进程生成的 Bearer 令牌。
 
 ## 基本信息
 
@@ -13,7 +13,7 @@
 | 监听地址 | `127.0.0.1` |
 | 固定端口 | `32109` |
 | API 版本 | `v1` |
-| 鉴权 | 无 |
+| 鉴权 | `Authorization: Bearer <访问令牌>` |
 | 数据格式 | JSON，UTF-8 |
 | 基础地址 | `http://127.0.0.1:32109` |
 
@@ -29,6 +29,8 @@
 
 也可以从命令面板执行“歌词接口”命令进行切换。设置会被持久化；启用后，Folia 下次启动时会自动尝试监听固定端口。
 
+启用后，设置页会显示本次进程生成的访问令牌。令牌每次启动 Folia 都会变化，不做持久化，也不会写入日志；客户端每次启动后都需要重新复制。
+
 如果 `32109` 已被其他程序占用，设置页会显示接口不可用及对应错误。此时客户端连接会失败，需要释放端口后关闭并重新启用歌词接口。
 
 ## 获取当前歌词
@@ -36,6 +38,7 @@
 ```http
 GET /v1/lyric HTTP/1.1
 Host: 127.0.0.1:32109
+Authorization: Bearer <访问令牌>
 ```
 
 完整地址：
@@ -54,7 +57,7 @@ http://127.0.0.1:32109/v1/lyric
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 Cache-Control: no-store
-Access-Control-Allow-Origin: *
+Access-Control-Allow-Origin: <允许的 Origin>
 ```
 
 有歌词时，响应体是精简后的歌词对象；没有加载歌词时，响应体是 JSON `null`。
@@ -256,35 +259,41 @@ null
 | --- | --- | --- |
 | `200` | 成功获取当前歌词快照 | 歌词对象或 `null` |
 | `204` | CORS 预检请求成功 | 无响应体 |
+| `401` | 缺少、错误或格式不合法的 Bearer 令牌 | `{ "error": "Unauthorized." }` |
 | `404` | 请求路径不存在 | `{ "error": "Not found." }` |
 | `405` | `/v1/lyric` 使用了不支持的方法 | `{ "error": "Method not allowed." }` |
 
 当接口未启用、Folia 未运行或端口被占用时，客户端会遇到连接失败，不会收到 HTTP 状态码。
 
-## CORS
+## CORS 与鉴权
 
-接口允许本机浏览器页面跨域读取：
+接口要求 `Authorization: Bearer <访问令牌>`；令牌显示在设置页中，每次启动 Folia 都会变化。缺少或错误的令牌会返回 `401 Unauthorized`。
+
+浏览器客户端若来自允许的本地来源，响应会回显该 `Origin` 并设置 `Vary: Origin`：
 
 ```http
-Access-Control-Allow-Origin: *
+Access-Control-Allow-Origin: <允许的 Origin>
+Access-Control-Allow-Headers: Authorization, Content-Type
 Access-Control-Allow-Methods: GET, OPTIONS
 ```
 
-接口不使用 Cookie、Bearer Token 或其他鉴权信息。
+允许来源包括 `http://127.0.0.1:*`、`http://localhost:*`、`http://[::1]:*`，以及 `file://` 页面发送的 `null`。其他来源不会获得 `Access-Control-Allow-Origin`，浏览器会阻止其读取响应。非浏览器客户端不受 CORS 影响，但仍必须携带令牌。
 
 ## 调用示例
 
 ### curl
 
 ```bash
-curl http://127.0.0.1:32109/v1/lyric
+curl -H "Authorization: Bearer $FOLIA_LYRIC_TOKEN" http://127.0.0.1:32109/v1/lyric
 ```
 
 ### JavaScript
 
 ```js
+const token = '<设置页显示的访问令牌>';
 const response = await fetch('http://127.0.0.1:32109/v1/lyric', {
   cache: 'no-store',
+  headers: { Authorization: `Bearer ${token}` },
 });
 
 if (!response.ok) {
@@ -304,10 +313,13 @@ if (lyrics === null) {
 ### Python
 
 ```python
+import os
 import requests
 
+token = os.environ["FOLIA_LYRIC_TOKEN"]
 response = requests.get(
     "http://127.0.0.1:32109/v1/lyric",
+    headers={"Authorization": f"Bearer {token}"},
     timeout=2,
 )
 response.raise_for_status()

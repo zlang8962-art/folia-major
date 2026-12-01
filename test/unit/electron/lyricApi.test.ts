@@ -49,14 +49,19 @@ const createStore = () => {
 
 const getJson = (
     url: string,
-    options: { token?: string | null; method?: string } = {},
+    options: { token?: string | null; origin?: string; method?: string } = {},
 ) => new Promise<{
     body: unknown;
     headers: http.IncomingHttpHeaders;
     statusCode: number;
 }>((resolve, reject) => {
-    const headers = options.token ? { Authorization: `Bearer ${options.token}` } : undefined;
-    const request = http.request(url, { method: options.method ?? 'GET', headers }, response => {
+    const headers: Record<string, string> = {};
+    if (options.token) headers.Authorization = `Bearer ${options.token}`;
+    if (options.origin) headers.Origin = options.origin;
+    const request = http.request(url, {
+        method: options.method ?? 'GET',
+        headers: Object.keys(headers).length > 0 ? headers : undefined,
+    }, response => {
         let body = '';
         response.setEncoding('utf8');
         response.on('data', chunk => { body += chunk; });
@@ -104,6 +109,7 @@ describe('desktop lyric API', () => {
 
     it('requires a Bearer token and serves the latest snapshot only to authorized clients', async () => {
         const port = await getFreePort();
+        const origin = `http://127.0.0.1:${port}`;
         const api = createLyricApi({
             store: createStore(),
             getMainWindow: () => null,
@@ -117,24 +123,57 @@ describe('desktop lyric API', () => {
         expect(status.token).toBeTruthy();
         if (!status.url || !status.token) throw new Error('Lyric API did not return an endpoint and token.');
 
-        const unauthenticated = await getJson(status.url);
+        const unauthenticated = await getJson(status.url, { origin });
         expect(unauthenticated.statusCode).toBe(401);
         expect(unauthenticated.headers['www-authenticate']).toContain('Bearer');
-        expect(await getJson(status.url, { token: 'invalid' })).toMatchObject({ statusCode: 401 });
+        expect(unauthenticated.headers['access-control-allow-origin']).toBe(origin);
+        expect(await getJson(status.url, { token: 'invalid', origin })).toMatchObject({ statusCode: 401 });
 
-        expect((await getJson(status.url, { token: status.token })).body).toBeNull();
+        expect((await getJson(status.url, { token: status.token, origin })).body).toBeNull();
 
         api.publishLyricData({
             lines: [{ fullText: 'Line', startTime: 0, endTime: 1, words: [] }],
         }, -250);
-        const response = await getJson(status.url, { token: status.token });
-        expect(response.headers['access-control-allow-origin']).toBe(`http://127.0.0.1:${port}`);
+        const response = await getJson(status.url, { token: status.token, origin });
+        expect(response.headers['access-control-allow-origin']).toBe(origin);
+        expect(response.headers.vary).toBe('Origin');
         expect(response.body).toEqual({
             offset: -250,
             clipStartMs: 0,
             lines: [{ text: 'Line', startTime: 0, endTime: 1, words: [] }],
             wordByWord: false,
         });
+    });
+
+    it('echoes trusted local origins but withholds CORS from other browser origins', async () => {
+        const port = await getFreePort();
+        const api = createLyricApi({
+            store: createStore(),
+            getMainWindow: () => null,
+            enabledSettingKey: 'TEST_LYRIC_API_ENABLED',
+            port,
+        });
+        activeApis.push(api);
+        const status = await api.setEnabled(true);
+        if (!status.url || !status.token) throw new Error('Lyric API did not return an endpoint and token.');
+
+        const fileOrigin = await getJson(status.url, { token: status.token, origin: 'null' });
+        expect(fileOrigin.statusCode).toBe(200);
+        expect(fileOrigin.headers['access-control-allow-origin']).toBe('null');
+
+        const localhostOrigin = await getJson(status.url, {
+            token: status.token,
+            origin: `http://localhost:${port}`,
+        });
+        expect(localhostOrigin.statusCode).toBe(200);
+        expect(localhostOrigin.headers['access-control-allow-origin']).toBe(`http://localhost:${port}`);
+
+        const remoteOrigin = await getJson(status.url, {
+            token: status.token,
+            origin: 'https://example.com',
+        });
+        expect(remoteOrigin.statusCode).toBe(200);
+        expect(remoteOrigin.headers['access-control-allow-origin']).toBeUndefined();
     });
 
     it('adds where a preview clip starts without changing what offset means', async () => {

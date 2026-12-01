@@ -37,7 +37,7 @@ jobs:
         run: npm audit --package-lock-only --omit=dev --audit-level=critical
 
       - name: Check project security and IPC contracts
-        run: npm run dedicatus
+        run: npm run dedicatus -- --no-base
 
       - name: TypeScript and source-mod contract checks
         run: npm run typecheck
@@ -46,6 +46,9 @@ jobs:
         env:
           ELECTRON: 'true'
         run: npm run build
+
+      - name: Check built HTML CSP and inline scripts
+        run: node dev/security/checkBuiltHtml.cjs
 
       - name: Lyric API authentication tests
         run: npm run test:unit -- test/unit/electron/lyricApi.test.ts

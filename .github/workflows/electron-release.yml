@@ -108,7 +108,7 @@ jobs:
         run: npm audit --package-lock-only --omit=dev --audit-level=critical
 
       - name: Check project security and IPC contracts
-        run: node dev/dedicatus/cli.mjs
+        run: npm run dedicatus -- --no-base
 
   prepare-release:
     name: Prepare Realeco draft

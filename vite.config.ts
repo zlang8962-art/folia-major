@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { type ConfigEnv, type UserConfig, type ViteDevServer } from 'vite';
+import { type ConfigEnv, type Plugin, type UserConfig, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { commandPinyinPlugin } from './dev/pinyin/commandPinyinPlugin.mjs';
 import { traditionalLocalePlugin } from './dev/i18n/traditionalLocalePlugin.mjs';
@@ -129,6 +129,24 @@ function devLyricProxyPlugin() {
           sendLyricProxyJson(res, 500, { error: 'Proxy request failed', details: String(error) });
         }
       });
+    },
+  };
+}
+
+// Vite's React dev preamble is an inline script. Relax only script-src while the
+// dev server is running; production HTML keeps script-src 'self' and no inline scripts.
+function devCspRelaxationPlugin(): Plugin {
+  return {
+    name: 'folia-dev-csp-relaxation',
+    apply: 'serve',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html: string) {
+        return html.replace(
+          "script-src 'self' 'wasm-unsafe-eval'",
+          "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'",
+        );
+      },
     },
   };
 }
@@ -276,6 +294,7 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
     },
     plugins: [
       devLyricProxyPlugin(),
+      devCspRelaxationPlugin(),
       commandPinyinPlugin(),
       traditionalLocalePlugin(),
       webSourcePlugin(),
@@ -284,6 +303,7 @@ export default async function viteConfig(_config: ConfigEnv): Promise<UserConfig
       react(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: 'script-defer',
         includeAssets: ['icon.svg'],
         devOptions: {
           enabled: true
