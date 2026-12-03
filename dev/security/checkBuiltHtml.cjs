@@ -1,7 +1,7 @@
 'use strict';
 
 // Check the built main HTML: production must not rely on inline scripts, while
-// runtime-injected <style> elements remain explicitly allowed by CSP.
+// Folium mod resources and runtime-injected <style> elements remain allowed.
 const fs = require('fs');
 const path = require('path');
 
@@ -16,13 +16,33 @@ const cspMatch = /<meta[^>]+http-equiv="Content-Security-Policy"[^>]+content="([
 if (!cspMatch) {
     throw new Error('Built index.html is missing the Content-Security-Policy meta tag.');
 }
-const csp = cspMatch[1];
-if (!/script-src\s+'self'\s+'wasm-unsafe-eval'(?!\s+'unsafe-inline')/.test(csp)) {
-    throw new Error(`Production script-src must stay restricted: ${csp}`);
+
+const directives = new Map();
+for (const part of cspMatch[1].split(';')) {
+    const fields = part.trim().split(/\s+/).filter(Boolean);
+    if (fields.length > 0) directives.set(fields[0], fields.slice(1));
 }
-if (!/style-src-elem\s+'self'\s+'unsafe-inline'/.test(csp)) {
-    throw new Error(`Runtime-injected styles must remain explicitly allowed: ${csp}`);
+const requireSources = (directive, required) => {
+    const sources = directives.get(directive);
+    if (!sources) throw new Error(`Built CSP is missing ${directive}.`);
+    const missing = required.filter(source => !sources.includes(source));
+    if (missing.length > 0) {
+        throw new Error(`${directive} is missing required sources: ${missing.join(', ')}`);
+    }
+    return sources;
+};
+
+const scriptSources = requireSources('script-src', ["'self'", "'wasm-unsafe-eval'", 'folia-mod:']);
+if (scriptSources.includes("'unsafe-inline'")) {
+    throw new Error("Production script-src must not include 'unsafe-inline'.");
 }
+requireSources('style-src-elem', ["'self'", "'unsafe-inline'", 'folia-mod:']);
+requireSources('style-src-attr', ["'unsafe-inline'"]);
+requireSources('img-src', ["'self'", 'data:', 'blob:', 'folia-mod:', 'folia-fnmusic:', 'https:', 'http:']);
+requireSources('media-src', ["'self'", 'blob:', 'folia-mod:', 'folia-fnmusic:', 'https:', 'http:']);
+requireSources('font-src', ["'self'", 'data:', 'folia-mod:', 'https:']);
+requireSources('connect-src', ["'self'", 'folia-mod:', 'https:', 'http:', 'ws:', 'wss:', 'blob:', 'data:']);
+requireSources('worker-src', ["'self'", 'blob:', 'folia-mod:']);
 
 const executableInlineScripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)]
     .filter((match) => {
@@ -36,4 +56,4 @@ if (executableInlineScripts.length > 0) {
     throw new Error(`Built index.html contains ${executableInlineScripts.length} executable inline script(s).`);
 }
 
-console.log('Built HTML CSP check passed: no executable inline scripts and production script-src remains restricted.');
+console.log('Built HTML CSP check passed: folia-mod resources are allowed, no executable inline scripts, and production script-src remains restricted.');
